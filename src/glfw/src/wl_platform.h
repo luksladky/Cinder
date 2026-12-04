@@ -133,6 +133,10 @@ struct wl_output;
 #define xdg_activation_token_v1_interface _glfw_xdg_activation_token_v1_interface
 #define wl_surface_interface _glfw_wl_surface_interface
 #define wp_fractional_scale_v1_interface _glfw_wp_fractional_scale_v1_interface
+#define zwp_pointer_gestures_v1_interface _glfw_zwp_pointer_gestures_v1_interface
+#define zwp_pointer_gesture_swipe_v1_interface _glfw_zwp_pointer_gesture_swipe_v1_interface
+#define zwp_pointer_gesture_pinch_v1_interface _glfw_zwp_pointer_gesture_pinch_v1_interface
+#define zwp_pointer_gesture_hold_v1_interface _glfw_zwp_pointer_gesture_hold_v1_interface
 
 #define GLFW_WAYLAND_WINDOW_STATE         _GLFWwindowWayland  wl;
 #define GLFW_WAYLAND_LIBRARY_WINDOW_STATE _GLFWlibraryWayland wl;
@@ -437,6 +441,8 @@ typedef struct _GLFWlibraryWayland
     struct zwp_idle_inhibit_manager_v1*     idleInhibitManager;
     struct xdg_activation_v1*               activationManager;
     struct wp_fractional_scale_manager_v1*  fractionalScaleManager;
+    struct zwp_pointer_gestures_v1*         pointerGestures;
+    struct zwp_pointer_gesture_pinch_v1*    pinchGesture;
 
     _GLFWofferWayland*          offers;
     unsigned int                offerCount;
@@ -509,6 +515,18 @@ typedef struct _GLFWlibraryWayland
 
     _GLFWwindow*                pointerFocus;
     _GLFWwindow*                keyboardFocus;
+
+    // Scroll axes collected until wl_pointer.frame (seat version 5 and later)
+    struct {
+        uint32_t                source;
+        GLFWbool                sourceKnown;
+        double                  x, y;
+        GLFWbool                stopped;
+        GLFWbool                preciseActive;
+    } axisFrame;
+
+    // Absolute pinch scale of the last update, to turn it into relative steps
+    double                      pinchScale;
 
     struct {
         void*                                       handle;

@@ -46,6 +46,11 @@ class AppImplLinux {
 
 	AppLinux					*getApp();
 
+	//! Drops mouse and keyboard input until the next event poll has finished. File dialogs run
+	//! as a separate zenity/kdialog process while the main thread blocks, so clicks and keys
+	//! aimed at our window queue up and would otherwise all be delivered once the dialog closes.
+	static void					discardInputUntilNextPoll();
+
  protected:
 	WindowImplLinux*				findSharedRendererWindow( const RendererRef &searchRenderer );
 

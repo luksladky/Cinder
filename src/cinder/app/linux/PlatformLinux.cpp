@@ -23,6 +23,7 @@
 
 #include "cinder/app/linux/PlatformLinux.h"
 #include "cinder/app/App.h"
+#include "cinder/app/linux/AppImplLinux.h"
 #include "cinder/ImageSourceFileRadiance.h"
 #include "cinder/ImageSourceFileStbImage.h"
 #include "cinder/ImageTargetFileStbImage.h"
@@ -191,7 +192,9 @@ struct DialogHelper {
 					result = value;
 				}
 			}
-			pclose(pipe);			
+			pclose(pipe);
+			// Our window stayed clickable while the dialog blocked the main thread.
+			AppImplLinux::discardInputUntilNextPoll();
 		}
 
 		return result;

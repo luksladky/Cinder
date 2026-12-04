@@ -342,6 +342,30 @@ void _glfwInputScroll(_GLFWwindow* window, double xoffset, double yoffset)
         window->callbacks.scroll((GLFWwindow*) window, xoffset, yoffset);
 }
 
+// Notifies shared code of precise (touchpad) scrolling, returns whether anyone
+// listened so the caller can fall back to _glfwInputScroll
+//
+GLFWbool _glfwInputPreciseScroll(_GLFWwindow* window, double xoffset, double yoffset, int phase)
+{
+    assert(window != NULL);
+
+    if (!window->callbacks.preciseScroll)
+        return GLFW_FALSE;
+
+    window->callbacks.preciseScroll((GLFWwindow*) window, xoffset, yoffset, phase);
+    return GLFW_TRUE;
+}
+
+// Notifies shared code of a pinch gesture
+//
+void _glfwInputPinch(_GLFWwindow* window, double magnification, int phase)
+{
+    assert(window != NULL);
+
+    if (window->callbacks.pinch)
+        window->callbacks.pinch((GLFWwindow*) window, magnification, phase);
+}
+
 // Notifies shared code of a mouse button click event
 //
 void _glfwInputMouseClick(_GLFWwindow* window, int button, int action, int mods)
@@ -1014,6 +1038,27 @@ GLFWAPI GLFWscrollfun glfwSetScrollCallback(GLFWwindow* handle,
 
     _GLFW_REQUIRE_INIT_OR_RETURN(NULL);
     _GLFW_SWAP(GLFWscrollfun, window->callbacks.scroll, cbfun);
+    return cbfun;
+}
+
+GLFWAPI GLFWprecisescrollfun glfwSetPreciseScrollCallback(GLFWwindow* handle,
+                                                          GLFWprecisescrollfun cbfun)
+{
+    _GLFWwindow* window = (_GLFWwindow*) handle;
+    assert(window != NULL);
+
+    _GLFW_REQUIRE_INIT_OR_RETURN(NULL);
+    _GLFW_SWAP(GLFWprecisescrollfun, window->callbacks.preciseScroll, cbfun);
+    return cbfun;
+}
+
+GLFWAPI GLFWpinchfun glfwSetPinchCallback(GLFWwindow* handle, GLFWpinchfun cbfun)
+{
+    _GLFWwindow* window = (_GLFWwindow*) handle;
+    assert(window != NULL);
+
+    _GLFW_REQUIRE_INIT_OR_RETURN(NULL);
+    _GLFW_SWAP(GLFWpinchfun, window->callbacks.pinch, cbfun);
     return cbfun;
 }
 

@@ -51,6 +51,7 @@
 #include "xdg-activation-v1-client-protocol.h"
 #include "idle-inhibit-unstable-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
+#include "pointer-gestures-unstable-v1-client-protocol.h"
 
 #define GLFW_BORDER_SIZE    4
 #define GLFW_CAPTION_HEIGHT 24
@@ -1615,11 +1616,88 @@ static void pointerHandleAxis(void* userData,
     if (!window)
         return;
 
+    // From seat version 5 axes arrive in frames, with their source ahead of them
+    if (wl_pointer_get_version(pointer) >= WL_POINTER_FRAME_SINCE_VERSION)
+    {
+        if (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL)
+            _glfw.wl.axisFrame.x -= wl_fixed_to_double(value);
+        else if (axis == WL_POINTER_AXIS_VERTICAL_SCROLL)
+            _glfw.wl.axisFrame.y -= wl_fixed_to_double(value);
+        return;
+    }
+
     // NOTE: 10 units of motion per mouse wheel step seems to be a common ratio
     if (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL)
         _glfwInputScroll(window, -wl_fixed_to_double(value) / 10.0, 0.0);
     else if (axis == WL_POINTER_AXIS_VERTICAL_SCROLL)
         _glfwInputScroll(window, 0.0, -wl_fixed_to_double(value) / 10.0);
+}
+
+static void pointerHandleFrame(void* userData, struct wl_pointer* pointer)
+{
+    _GLFWwindow* window = _glfw.wl.pointerFocus;
+    const double x = _glfw.wl.axisFrame.x;
+    const double y = _glfw.wl.axisFrame.y;
+    // Finger and continuous sources report surface pixels, not wheel detents
+    const GLFWbool precise = _glfw.wl.axisFrame.sourceKnown &&
+        (_glfw.wl.axisFrame.source == WL_POINTER_AXIS_SOURCE_FINGER ||
+         _glfw.wl.axisFrame.source == WL_POINTER_AXIS_SOURCE_CONTINUOUS);
+    const GLFWbool stopped = _glfw.wl.axisFrame.stopped;
+
+    _glfw.wl.axisFrame.x = _glfw.wl.axisFrame.y = 0.0;
+    _glfw.wl.axisFrame.sourceKnown = GLFW_FALSE;
+    _glfw.wl.axisFrame.stopped = GLFW_FALSE;
+
+    if (!window || !window->wl.hovered)
+    {
+        _glfw.wl.axisFrame.preciseActive = GLFW_FALSE;
+        return;
+    }
+
+    if (x != 0.0 || y != 0.0)
+    {
+        if (precise)
+        {
+            const int phase = _glfw.wl.axisFrame.preciseActive ?
+                GLFW_GESTURE_UPDATE : GLFW_GESTURE_BEGIN;
+            if (_glfwInputPreciseScroll(window, x, y, phase))
+                _glfw.wl.axisFrame.preciseActive = GLFW_TRUE;
+            else
+                _glfwInputScroll(window, x / 10.0, y / 10.0);
+        }
+        else
+            _glfwInputScroll(window, x / 10.0, y / 10.0);
+    }
+
+    if (stopped && _glfw.wl.axisFrame.preciseActive)
+    {
+        _glfw.wl.axisFrame.preciseActive = GLFW_FALSE;
+        _glfwInputPreciseScroll(window, 0.0, 0.0, GLFW_GESTURE_END);
+    }
+}
+
+static void pointerHandleAxisSource(void* userData,
+                                    struct wl_pointer* pointer,
+                                    uint32_t source)
+{
+    _glfw.wl.axisFrame.source = source;
+    _glfw.wl.axisFrame.sourceKnown = GLFW_TRUE;
+}
+
+static void pointerHandleAxisStop(void* userData,
+                                  struct wl_pointer* pointer,
+                                  uint32_t time,
+                                  uint32_t axis)
+{
+    _glfw.wl.axisFrame.stopped = GLFW_TRUE;
+}
+
+static void pointerHandleAxisDiscrete(void* userData,
+                                      struct wl_pointer* pointer,
+                                      uint32_t axis,
+                                      int32_t discrete)
+{
+    // The axis event that follows carries the motion
 }
 
 static const struct wl_pointer_listener pointerListener =
@@ -1629,6 +1707,66 @@ static const struct wl_pointer_listener pointerListener =
     pointerHandleMotion,
     pointerHandleButton,
     pointerHandleAxis,
+    pointerHandleFrame,
+    pointerHandleAxisSource,
+    pointerHandleAxisStop,
+    pointerHandleAxisDiscrete,
+};
+
+static void pinchHandleBegin(void* userData,
+                             struct zwp_pointer_gesture_pinch_v1* pinch,
+                             uint32_t serial,
+                             uint32_t time,
+                             struct wl_surface* surface,
+                             uint32_t fingers)
+{
+    _GLFWwindow* window = _glfw.wl.pointerFocus;
+
+    _glfw.wl.pinchScale = 1.0;
+    if (window && window->wl.hovered)
+        _glfwInputPinch(window, 0.0, GLFW_GESTURE_BEGIN);
+}
+
+static void pinchHandleUpdate(void* userData,
+                              struct zwp_pointer_gesture_pinch_v1* pinch,
+                              uint32_t time,
+                              wl_fixed_t dx,
+                              wl_fixed_t dy,
+                              wl_fixed_t scale,
+                              wl_fixed_t rotation)
+{
+    _GLFWwindow* window = _glfw.wl.pointerFocus;
+    const double absolute = wl_fixed_to_double(scale);
+
+    // The compositor reports the scale since begin, consumers want each step
+    if (absolute <= 0.0 || _glfw.wl.pinchScale <= 0.0)
+        return;
+
+    const double magnification = absolute / _glfw.wl.pinchScale - 1.0;
+    _glfw.wl.pinchScale = absolute;
+
+    if (window && window->wl.hovered && magnification != 0.0)
+        _glfwInputPinch(window, magnification, GLFW_GESTURE_UPDATE);
+}
+
+static void pinchHandleEnd(void* userData,
+                           struct zwp_pointer_gesture_pinch_v1* pinch,
+                           uint32_t serial,
+                           uint32_t time,
+                           int32_t cancelled)
+{
+    _GLFWwindow* window = _glfw.wl.pointerFocus;
+
+    _glfw.wl.pinchScale = 1.0;
+    if (window && window->wl.hovered)
+        _glfwInputPinch(window, 0.0, GLFW_GESTURE_END);
+}
+
+static const struct zwp_pointer_gesture_pinch_v1_listener pinchListener =
+{
+    pinchHandleBegin,
+    pinchHandleUpdate,
+    pinchHandleEnd,
 };
 
 static void keyboardHandleKeymap(void* userData,
@@ -1885,9 +2023,23 @@ static void seatHandleCapabilities(void* userData,
     {
         _glfw.wl.pointer = wl_seat_get_pointer(seat);
         wl_pointer_add_listener(_glfw.wl.pointer, &pointerListener, NULL);
+
+        if (_glfw.wl.pointerGestures)
+        {
+            _glfw.wl.pinchGesture =
+                zwp_pointer_gestures_v1_get_pinch_gesture(_glfw.wl.pointerGestures,
+                                                          _glfw.wl.pointer);
+            zwp_pointer_gesture_pinch_v1_add_listener(_glfw.wl.pinchGesture,
+                                                      &pinchListener, NULL);
+        }
     }
     else if (!(caps & WL_SEAT_CAPABILITY_POINTER) && _glfw.wl.pointer)
     {
+        if (_glfw.wl.pinchGesture)
+        {
+            zwp_pointer_gesture_pinch_v1_destroy(_glfw.wl.pinchGesture);
+            _glfw.wl.pinchGesture = NULL;
+        }
         wl_pointer_destroy(_glfw.wl.pointer);
         _glfw.wl.pointer = NULL;
     }
