@@ -67,6 +67,11 @@ AppImplLinux::~AppImplLinux()
 {
 }
 
+void AppImplLinux::discardInputUntilNextPoll()
+{
+	// No input to discard without a window.
+}
+
 AppLinux *AppImplLinux::getApp()
 {
 	return mApp;

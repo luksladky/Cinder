@@ -38,6 +38,7 @@ public:
 	static std::map<GLFWwindow*, std::pair<AppImplLinux*,WindowRef>> sWindowMapping;
 	static KeyEvent sKeyEvent;
 	static bool sCapsLockDown, sNumLockDown, sScrollLockDown;
+	static bool sDiscardInput;
 		
 	static void registerWindowEvents( GLFWwindow *glfwWindow, AppImplLinux* cinderAppImpl, const WindowRef& cinderWindow ) {
 		sWindowMapping[glfwWindow] = std::make_pair( cinderAppImpl, cinderWindow );
@@ -214,6 +215,7 @@ public:
 	}
 
 	static void onKeyboard( GLFWwindow *glfwWindow, int key, int scancode, int action, int mods ) {
+		if( sDiscardInput ) return;
 		auto iter = sWindowMapping.find( glfwWindow );
 		if( sWindowMapping.end() != iter ) {
 			auto& cinderAppImpl = iter->second.first;
@@ -236,7 +238,13 @@ public:
 				sKeyEvent = KeyEvent( cinderWindow, nativeKeyCode, 0, 0, modifiers, scancode );
 				// if convertedChar != 0, we'll get the unicode char value and wait until onCharInput is called.
 				// if convertedChar == 0, that means it is a non-unicode key (ex ctrl), so we'll emit the keydown here.
-				if( convertedChar == 0 ) {
+				// GLFW sends no char event while Ctrl or Alt is held, so Ctrl+S etc. never reached
+				// keyDown; emit those here too, carrying the char Cocoa and Win32 would report.
+				if( convertedChar != 0 && ( modifiers & ( KeyEvent::CTRL_DOWN | KeyEvent::ALT_DOWN ) ) ) {
+					sKeyEvent = KeyEvent( cinderWindow, nativeKeyCode, (uint32_t)convertedChar, convertedChar, modifiers, scancode );
+					cinderWindow->emitKeyDown( &sKeyEvent );
+				}
+				else if( convertedChar == 0 ) {
 					cinderWindow->emitKeyDown( &sKeyEvent );
 				}
 			}
@@ -250,6 +258,7 @@ public:
 
 	static void onCharInput( GLFWwindow *glfwWindow, unsigned int codepoint )
 	{
+		if( sDiscardInput ) return;
 		auto iter = sWindowMapping.find( glfwWindow );
 		if( sWindowMapping.end() != iter ) {
 			auto& cinderAppImpl = iter->second.first;
@@ -264,6 +273,7 @@ public:
 	}
 
 	static void onMousePos( GLFWwindow* glfwWindow, double mouseX, double mouseY ) {
+		if( sDiscardInput ) return;
 		auto iter = sWindowMapping.find( glfwWindow );
 		if( sWindowMapping.end() != iter ) {
 			auto& cinderAppImpl = iter->second.first;
@@ -283,6 +293,7 @@ public:
 	}
 
 	static void onMouseButton(GLFWwindow* glfwWindow, int button, int action, int mod ) {
+		if( sDiscardInput ) return;
 		auto iter = sWindowMapping.find( glfwWindow );
 		if( sWindowMapping.end() != iter ) {
 			auto& cinderAppImpl = iter->second.first;
@@ -313,6 +324,7 @@ public:
 	}
 
 	static void onMouseWheel(GLFWwindow* glfwWindow, double xoffset, double yoffset ) {
+		if( sDiscardInput ) return;
 		auto iter = sWindowMapping.find( glfwWindow );
 		if( sWindowMapping.end() != iter ) {
 			auto& cinderAppImpl = iter->second.first;
@@ -348,6 +360,7 @@ KeyEvent GlfwCallbacks::sKeyEvent;
 bool GlfwCallbacks::sCapsLockDown = false;
 bool GlfwCallbacks::sNumLockDown = false;
 bool GlfwCallbacks::sScrollLockDown = false;
+bool GlfwCallbacks::sDiscardInput = false;
 
 ////////////////////////////////////////////////////////////////////////////////
 // AppImplLinux
@@ -430,6 +443,11 @@ void AppImplLinux::sleepUntilNextFrame()
 	}
 }
 
+void AppImplLinux::discardInputUntilNextPoll()
+{
+	GlfwCallbacks::sDiscardInput = true;
+}
+
 void AppImplLinux::run()
 {
 	mApp->privateSetup__();
@@ -460,6 +478,8 @@ void AppImplLinux::run()
 		}
 
 		glfwPollEvents();
+		// Anything queued while a dialog blocked us has now been delivered and dropped.
+		GlfwCallbacks::sDiscardInput = false;
 
 		// Sleep until the next frame
 		sleepUntilNextFrame();	
