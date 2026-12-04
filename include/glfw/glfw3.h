@@ -1873,6 +1873,21 @@ typedef void (* GLFWcursorenterfun)(GLFWwindow* window, int entered);
  */
 typedef void (* GLFWscrollfun)(GLFWwindow* window, double xoffset, double yoffset);
 
+/* Cinder extension: touchpad scrolling and pinch. Only the Wayland backend
+ * reports them; elsewhere a set callback is simply never called. */
+#define GLFW_GESTURE_BEGIN  1
+#define GLFW_GESTURE_UPDATE 2
+#define GLFW_GESTURE_END    3
+
+/*! Precise (touchpad) scrolling in surface pixels, signed like GLFWscrollfun
+ *  offsets. Ends with a GLFW_GESTURE_END call carrying zero offsets. While set,
+ *  touchpad scrolling is no longer also reported to the scroll callback. */
+typedef void (* GLFWprecisescrollfun)(GLFWwindow* window, double xoffset, double yoffset, int phase);
+
+/*! Pinch: magnification is the relative change since the previous call, 0.05
+ *  meaning "grow by 5%". BEGIN and END calls carry zero magnification. */
+typedef void (* GLFWpinchfun)(GLFWwindow* window, double magnification, int phase);
+
 /*! @brief The function pointer type for keyboard key callbacks.
  *
  *  This is the function pointer type for keyboard key callbacks.  A keyboard
@@ -5418,6 +5433,12 @@ GLFWAPI GLFWcursorenterfun glfwSetCursorEnterCallback(GLFWwindow* window, GLFWcu
  *  @ingroup input
  */
 GLFWAPI GLFWscrollfun glfwSetScrollCallback(GLFWwindow* window, GLFWscrollfun callback);
+
+/*! Cinder extension, see GLFWprecisescrollfun. */
+GLFWAPI GLFWprecisescrollfun glfwSetPreciseScrollCallback(GLFWwindow* window, GLFWprecisescrollfun callback);
+
+/*! Cinder extension, see GLFWpinchfun. */
+GLFWAPI GLFWpinchfun glfwSetPinchCallback(GLFWwindow* window, GLFWpinchfun callback);
 
 /*! @brief Sets the path drop callback.
  *

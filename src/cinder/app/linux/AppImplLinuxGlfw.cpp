@@ -51,6 +51,8 @@ public:
 		::glfwSetCursorPosCallback( glfwWindow, GlfwCallbacks::onMousePos );
 		::glfwSetMouseButtonCallback( glfwWindow, GlfwCallbacks::onMouseButton );
 		::glfwSetScrollCallback( glfwWindow, GlfwCallbacks::onMouseWheel );
+		::glfwSetPreciseScrollCallback( glfwWindow, GlfwCallbacks::onPreciseScroll );
+		::glfwSetPinchCallback( glfwWindow, GlfwCallbacks::onPinch );
 		::glfwSetDropCallback( glfwWindow, GlfwCallbacks::onFileDrop );
 	}
 
@@ -336,9 +338,63 @@ public:
 
 			int modifiers = getGlfwMouseButtons( glfwWindow ) | getGlfwKeyModifiersMouse( glfwWindow );
 
-			float wheelDelta = xoffset + yoffset;
-			MouseEvent event( getWindow(), 0, (int)mouseX, (int)mouseY, modifiers, wheelDelta , 0 );
+			// As on Windows, the legacy scalar is the vertical axis only, so single-axis handlers
+			// ignore a tilt wheel; GLFW's +X already means scroll left like getWheelDelta()
+			MouseEvent event( getWindow(), 0, (int)mouseX, (int)mouseY, modifiers, (float)yoffset, 0 );
+			event.setScrollDelta( vec2( xoffset, yoffset ), false );
 			cinderWindow->emitMouseWheel( &event );	
+		}
+	}
+
+	static MouseEvent::GesturePhase toGesturePhase( int phase ) {
+		switch( phase ) {
+			case GLFW_GESTURE_BEGIN:	return MouseEvent::GesturePhase::BEGAN;
+			case GLFW_GESTURE_UPDATE:	return MouseEvent::GesturePhase::CHANGED;
+			case GLFW_GESTURE_END:		return MouseEvent::GesturePhase::ENDED;
+			default:					return MouseEvent::GesturePhase::NONE;
+		}
+	}
+
+	//! Touchpad scrolling, in surface pixels (points), reported only by the Wayland backend.
+	static void onPreciseScroll( GLFWwindow* glfwWindow, double xoffset, double yoffset, int phase ) {
+		if( sDiscardInput ) return;
+		auto iter = sWindowMapping.find( glfwWindow );
+		if( sWindowMapping.end() != iter ) {
+			auto& cinderAppImpl = iter->second.first;
+			auto& cinderWindow = iter->second.second;
+			cinderAppImpl->setWindow( cinderWindow );
+
+			double mouseX, mouseY;
+			::glfwGetCursorPos( glfwWindow, &mouseX, &mouseY );
+
+			int modifiers = getGlfwMouseButtons( glfwWindow ) | getGlfwKeyModifiersMouse( glfwWindow );
+
+			const vec2 delta = vec2( xoffset, yoffset ) / MouseEvent::PRECISE_PIXELS_PER_DETENT;
+			MouseEvent event( getWindow(), 0, (int)mouseX, (int)mouseY, modifiers, delta.y, 0 );
+			event.setScrollDelta( delta, true );
+			event.setGesturePhase( toGesturePhase( phase ) );
+			cinderWindow->emitMouseWheel( &event );
+		}
+	}
+
+	//! Touchpad pinch, reported only by the Wayland backend.
+	static void onPinch( GLFWwindow* glfwWindow, double magnification, int phase ) {
+		if( sDiscardInput ) return;
+		auto iter = sWindowMapping.find( glfwWindow );
+		if( sWindowMapping.end() != iter ) {
+			auto& cinderAppImpl = iter->second.first;
+			auto& cinderWindow = iter->second.second;
+			cinderAppImpl->setWindow( cinderWindow );
+
+			double mouseX, mouseY;
+			::glfwGetCursorPos( glfwWindow, &mouseX, &mouseY );
+
+			int modifiers = getGlfwMouseButtons( glfwWindow ) | getGlfwKeyModifiersMouse( glfwWindow );
+
+			MouseEvent event( getWindow(), 0, (int)mouseX, (int)mouseY, modifiers, 0.0f, 0 );
+			event.setMagnification( (float)magnification );
+			event.setGesturePhase( toGesturePhase( phase ) );
+			cinderWindow->emitGesturePinch( &event );
 		}
 	}
 

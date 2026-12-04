@@ -63,6 +63,7 @@ if( NOT CINDER_HEADLESS )
 		fractional-scale-v1.xml
 		xdg-activation-v1.xml
 		xdg-decoration-unstable-v1.xml
+		pointer-gestures-unstable-v1.xml
 	)
 
 	foreach( protocol_file ${GLFW_WAYLAND_PROTOCOLS} )
