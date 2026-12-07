@@ -230,8 +230,25 @@ TextureFont::TextureFont( const Font &font, const string &utf8Chars, const Forma
 	if( ( glyphExtents.x == 0 ) || ( glyphExtents.y == 0 ) )
 		return;
 
-	int glyphsWide = mFormat.getTextureWidth() / glyphExtents.x;
-	int glyphsTall = mFormat.getTextureHeight() / glyphExtents.y;	
+	// The cells must hold the bitmaps GetGlyphOutline renders, which can be wider than the bounding box
+	// above (W often is), and keep empty texels between glyphs: filtering a glyph drawn at a fractional
+	// scale or from a smaller mipmap otherwise samples its neighbour in the atlas.
+	const int glyphPadding = 3;
+	ivec2 cellSize = glyphExtents;
+	{
+		GLYPHMETRICS gm = { 0, };
+		MAT2 identityMatrix = { {0,1},{0,0},{0,0},{0,1} };
+		for( set<Font::Glyph>::const_iterator glyphIt = glyphs.begin(); glyphIt != glyphs.end(); ++glyphIt ) {
+			if( ::GetGlyphOutline( Font::getGlobalDc(), *glyphIt, GGO_GRAY8_BITMAP | GGO_GLYPH_INDEX, &gm, 0, NULL, &identityMatrix ) == GDI_ERROR )
+				continue;
+			cellSize.x = std::max( cellSize.x, static_cast<int>( gm.gmBlackBoxX ) );
+			cellSize.y = std::max( cellSize.y, static_cast<int>( gm.gmBlackBoxY ) );
+		}
+	}
+	cellSize += ivec2( glyphPadding );
+
+	int glyphsWide = mFormat.getTextureWidth() / cellSize.x;
+	int glyphsTall = mFormat.getTextureHeight() / cellSize.y;	
 	uint8_t curGlyphIndex = 0, curTextureIndex = 0;
 	ivec2 curOffset = ivec2( 0, 0 );
 
@@ -283,7 +300,7 @@ TextureFont::TextureFont( const Font &font, const string &utf8Chars, const Forma
 		newInfo.mTextureIndex = curTextureIndex;
 		mGlyphMap[*glyphIt] = newInfo;
 
-		curOffset += ivec2( glyphExtents.x, 0 );
+		curOffset += ivec2( cellSize.x, 0 );
 		++glyphIt;
 		if( ( ++curGlyphIndex == glyphsWide * glyphsTall ) || ( glyphIt == glyphs.end() ) ) {
 			Surface tempSurface( channel, SurfaceConstraintsDefault(), true );
@@ -320,7 +337,7 @@ TextureFont::TextureFont( const Font &font, const string &utf8Chars, const Forma
 		}
 		else if( ( curGlyphIndex ) % glyphsWide == 0 ) { // wrap around
 			curOffset.x = 0;
-			curOffset.y += glyphExtents.y;
+			curOffset.y += cellSize.y;
 		}
 	}
 
