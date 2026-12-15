@@ -182,12 +182,9 @@ struct DialogHelper {
 					}
 				}
 				if( ! value.empty() ) {
-					// Zenity seems to add a new line character at the end of the path, so remove it if present.
-					const auto newLineCharacterPos = std::strcspn( value.c_str(), "\n" );
-
-					if( newLineCharacterPos !=  value.size() ) {
-						value[ newLineCharacterPos ] = 0;
-					}
+					// Zenity ends the path with a new line. Cut the string there: writing a NUL in its
+					// place kept the length, so the path ended in '\0' and its extension never matched.
+					value.resize( std::strcspn( value.c_str(), "\n" ) );
 
 					result = value;
 				}
