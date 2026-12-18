@@ -105,28 +105,20 @@ public:
 		}
 	}
 
-	//! Translates GLFW \a mods into ci::KeyEvent modifier values
-	static int extractKeyModifiers( int mods )
+	//! Extracts Cinder modifier values from glfwGetKey() calls.
+	// The \a mods a GLFW event carries are not usable for the modifier key of the
+	// event itself: X11 reports the state from before the event and Wayland sends
+	// its modifiers event separately, so pressing Shift reports it as up and
+	// releasing it reports it as down. glfwGetKey() is the physical key state,
+	// which GLFW updates before it calls us, so it is right in either case.
+	static int getGlfwKeyModifiers( GLFWwindow *glfwWindow )
 	{
-		uint32_t modifiers = 0;
-		if( mods & GLFW_MOD_SHIFT ) {
-			modifiers |= KeyEvent::SHIFT_DOWN;
-		}
-		if( mods & GLFW_MOD_CONTROL ) {
-			modifiers |= KeyEvent::CTRL_DOWN;
-		}
-		if( mods & GLFW_MOD_ALT ) {
-			modifiers |= KeyEvent::ALT_DOWN;
-		}
-		if( mods & GLFW_MOD_SUPER ) {
-			modifiers |= KeyEvent::META_DOWN;
-		}
-		return modifiers;
-	}
+		static_assert( (int)KeyEvent::SHIFT_DOWN == (int)MouseEvent::SHIFT_DOWN
+			&& (int)KeyEvent::CTRL_DOWN == (int)MouseEvent::CTRL_DOWN
+			&& (int)KeyEvent::ALT_DOWN == (int)MouseEvent::ALT_DOWN
+			&& (int)KeyEvent::META_DOWN == (int)MouseEvent::META_DOWN,
+			"KeyEvent and MouseEvent modifier masks have to match for this to serve both" );
 
-	//! Extracts Cinder ci::MouseEvent modifier values from glfwGetKey() calls
-	static int getGlfwKeyModifiersMouse( GLFWwindow *glfwWindow )
-	{
 		int modifiers = 0;
 		if( ( GLFW_PRESS == glfwGetKey( glfwWindow, GLFW_KEY_LEFT_SHIFT ) ) || ( GLFW_PRESS == glfwGetKey( glfwWindow, GLFW_KEY_RIGHT_SHIFT ) ) ) {
 			modifiers |= MouseEvent::SHIFT_DOWN;
@@ -233,7 +225,7 @@ public:
 			if( glfwGetKey( glfwWindow, GLFW_KEY_SCROLL_LOCK ) )
 				sScrollLockDown = !sScrollLockDown;
 
-			auto modifiers = extractKeyModifiers( mods );
+			auto modifiers = getGlfwKeyModifiers( glfwWindow );
 			auto convertedChar = modifyChar( key, modifiers, sCapsLockDown );
 
 			if( GLFW_PRESS == action ) {
@@ -283,7 +275,7 @@ public:
 			cinderAppImpl->setWindow( cinderWindow );
 
 			int initiator = getGlfwMouseInitiator( glfwWindow );
-			int modifiers = getGlfwMouseButtons( glfwWindow ) | getGlfwKeyModifiersMouse( glfwWindow );
+			int modifiers = getGlfwMouseButtons( glfwWindow ) | getGlfwKeyModifiers( glfwWindow );
 			MouseEvent event( getWindow(), initiator, (int)mouseX, (int)mouseY, modifiers, 0.0f, 0 );
 			if( 0 != initiator ) {
 				cinderWindow->emitMouseDrag( &event );
@@ -311,7 +303,7 @@ public:
 				case GLFW_MOUSE_BUTTON_MIDDLE : initiator = MouseEvent::MIDDLE_DOWN; break;
 				case GLFW_MOUSE_BUTTON_RIGHT  : initiator = MouseEvent::RIGHT_DOWN;  break;
 			}
-			int modifiers = getGlfwMouseButtons( glfwWindow ) | getGlfwKeyModifiersMouse( glfwWindow );
+			int modifiers = getGlfwMouseButtons( glfwWindow ) | getGlfwKeyModifiers( glfwWindow );
 
 			if( 0 != initiator ) {
 				MouseEvent event( getWindow(), initiator, (int)mouseX, (int)mouseY, modifiers, 0.0f, 0 );
@@ -336,7 +328,7 @@ public:
 			double mouseX, mouseY;
 			::glfwGetCursorPos( glfwWindow, &mouseX, &mouseY );
 
-			int modifiers = getGlfwMouseButtons( glfwWindow ) | getGlfwKeyModifiersMouse( glfwWindow );
+			int modifiers = getGlfwMouseButtons( glfwWindow ) | getGlfwKeyModifiers( glfwWindow );
 
 			// As on Windows, the legacy scalar is the vertical axis only, so single-axis handlers
 			// ignore a tilt wheel; GLFW's +X already means scroll left like getWheelDelta()
@@ -367,7 +359,7 @@ public:
 			double mouseX, mouseY;
 			::glfwGetCursorPos( glfwWindow, &mouseX, &mouseY );
 
-			int modifiers = getGlfwMouseButtons( glfwWindow ) | getGlfwKeyModifiersMouse( glfwWindow );
+			int modifiers = getGlfwMouseButtons( glfwWindow ) | getGlfwKeyModifiers( glfwWindow );
 
 			const vec2 delta = vec2( xoffset, yoffset ) / MouseEvent::PRECISE_PIXELS_PER_DETENT;
 			MouseEvent event( getWindow(), 0, (int)mouseX, (int)mouseY, modifiers, delta.y, 0 );
@@ -389,7 +381,7 @@ public:
 			double mouseX, mouseY;
 			::glfwGetCursorPos( glfwWindow, &mouseX, &mouseY );
 
-			int modifiers = getGlfwMouseButtons( glfwWindow ) | getGlfwKeyModifiersMouse( glfwWindow );
+			int modifiers = getGlfwMouseButtons( glfwWindow ) | getGlfwKeyModifiers( glfwWindow );
 
 			MouseEvent event( getWindow(), 0, (int)mouseX, (int)mouseY, modifiers, 0.0f, 0 );
 			event.setMagnification( (float)magnification );
